@@ -21,7 +21,8 @@
         id: x.id, difficulty: x.difficulty, title: x.title,
         build: () => ({ prompt: toHtml(x.prompt), code: x.code }),
       }));
-      EXERCISES[k].generators = BASE[k].filter(g => !data.removed.includes(g.id)).concat(mine);
+      const edited = new Set(data.added.map(x => x.id));
+      EXERCISES[k].generators = BASE[k].filter(g => !data.removed.includes(g.id) && !edited.has(g.id)).concat(mine);
     }
     refreshStats();
   }
@@ -111,8 +112,16 @@
     }
   }
 
-  function openAdd() {
-    const d = dialog(L('Agregar ejercicio', 'Add exercise'), `
+  // HTML del enunciado -> texto editable (las etiquetas <code> pasan a `comillas invertidas`)
+  function toText(html) {
+    const el = document.createElement('textarea');
+    el.innerHTML = html.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?code>/gi, '`').replace(/<[^>]+>/g, '');
+    return el.value;
+  }
+
+  // sin "old" agrega uno nuevo; con "old" edita ese ejercicio
+  function openForm(old) {
+    const d = dialog(old ? L('Editar ejercicio', 'Edit exercise') : L('Agregar ejercicio', 'Add exercise'), `
       <label>${L('Tema', 'Topic')}<select name="topic">${topics()}</select></label>
       <label>${L('Dificultad', 'Difficulty')}<select name="difficulty">${diffs()}</select></label>
       <label>${L('Título (opcional)', 'Title (optional)')}<input name="title" maxlength="60"></label>
@@ -120,7 +129,8 @@
       <label>${L('Código (la solución)', 'Code (the solution)')}<textarea name="code" class="cx-code" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label>`,
       L('Guardar', 'Save'));
     const f = n => d.querySelector(`[name=${n}]`);
-    if (EXERCISES[exerciseTopicEl.value]) f('topic').value = exerciseTopicEl.value;
+    if (old) for (const n of ['topic', 'difficulty', 'title', 'prompt', 'code']) f(n).value = old[n];
+    else if (EXERCISES[exerciseTopicEl.value]) f('topic').value = exerciseTopicEl.value;
     f('code').addEventListener('keydown', e => {   // Tab escribe sangría
       if (e.key !== 'Tab' || e.shiftKey) return;
       e.preventDefault();
@@ -138,15 +148,33 @@
           : L('El código debe mostrar algo con print() para poder verificarlo.', 'The code must print() something so it can be checked.');
         return;
       }
-      const item = { id: 'custom-' + Date.now().toString(36), topic: f('topic').value, difficulty: f('difficulty').value,
+      if (old && old.topic !== f('topic').value && EXERCISES[old.topic].generators.length < 2) {
+        msg.textContent = L('Es el único ejercicio de su tema: no se puede mover.', 'It is the only exercise in its topic: it cannot be moved.'); return;
+      }
+      const item = { id: old ? old.id : 'custom-' + Date.now().toString(36), topic: f('topic').value, difficulty: f('difficulty').value,
         title: f('title').value.trim() || prompt.split('\n')[0].slice(0, 40), prompt, code };
-      save(d, 'Agregar ejercicio: ' + item.title, n => n.added.push(item),
-        L('Ejercicio guardado. En otros dispositivos aparece en un par de minutos.', 'Exercise saved. It reaches other devices in a couple of minutes.'));
+      const isOpen = old && currentExercise && currentExercise.id === item.id && exerciseMode === 'write';
+      save(d, (old ? 'Editar' : 'Agregar') + ' ejercicio: ' + item.title, n => {
+        n.added = n.added.filter(x => x.id !== item.id).concat(item);
+      }, L('Ejercicio guardado. En otros dispositivos aparece en un par de minutos.', 'Exercise saved. It reaches other devices in a couple of minutes.'))
+        .then(() => { if (isOpen && !d.open) refreshOpen(item); });
     };
   }
 
-  function openDelete() {
-    const d = dialog(L('Eliminar ejercicio', 'Delete exercise'), `
+  // actualiza el ejercicio abierto sin borrar lo que ya escribiste en el editor
+  function refreshOpen(item) {
+    currentTopicKey = item.topic;
+    currentExercise = { id: item.id, difficulty: item.difficulty, title: item.title, prompt: toHtml(item.prompt), code: item.code, expected: computeExpected(item.code) };
+    exerciseTopicLabelEl.textContent = EXERCISES[item.topic].label;
+    exerciseDiffLabelEl.textContent = DIFFICULTY_LABEL[item.difficulty];
+    exerciseDiffLabelEl.className = 'exercise-diff-pill ' + item.difficulty;
+    exerciseTitleEl.textContent = item.title;
+    exercisePromptEl.innerHTML = currentExercise.prompt;
+    saveExerciseState();
+  }
+
+  function openManage() {
+    const d = dialog(L('Editar o eliminar ejercicio', 'Edit or delete exercise'), `
       <label>${L('Tema', 'Topic')}<select name="topic">${topics()}</select></label>
       <label>${L('Dificultad', 'Difficulty')}<select name="difficulty">${diffs()}</select></label>
       <label>${L('Ejercicio', 'Exercise')}<select name="ex"></select></label>
@@ -169,22 +197,34 @@
     if (open && list().some(g => g.id === open.id)) { f('ex').value = open.id; show(); }
     f('topic').onchange = f('difficulty').onchange = fill;
     f('ex').onchange = show;
+    const edit = document.createElement('button');
+    edit.type = 'button'; edit.className = 'btn btn-verify'; edit.textContent = L('Editar', 'Edit');
+    ok.before(edit);
+    edit.onclick = () => {
+      const g = list().find(x => x.id === f('ex').value);
+      if (!g) return;
+      const topic = f('topic').value, mine = data.added.find(x => x.id === g.id);
+      const built = mine || g.build();
+      d.close();
+      openForm({ id: g.id, topic, difficulty: g.difficulty, title: g.title, code: built.code,
+        prompt: mine ? mine.prompt : toText(built.prompt) });
+    };
     ok.onclick = () => {
       const id = f('ex').value, topic = f('topic').value, name = f('ex').selectedOptions[0].textContent;
       if (list().length < 2) { d.querySelector('.cx-msg').textContent = L('Es el único ejercicio del tema: agrega otro antes de eliminarlo.', 'It is the only exercise in this topic: add another first.'); return; }
       if (!confirm(L(`¿Eliminar "${name}" para todos?`, `Delete "${name}" for everyone?`))) return;
       const isOpen = currentExercise && currentExercise.id === id;
       save(d, 'Eliminar ejercicio: ' + name, n => {
-        if (n.added.some(x => x.id === id)) n.added = n.added.filter(x => x.id !== id);
-        else if (BASE[topic].some(g => g.id === id) && !n.removed.includes(id)) n.removed.push(id);
+        n.added = n.added.filter(x => x.id !== id);
+        if (Object.values(BASE).some(l => l.some(g => g.id === id)) && !n.removed.includes(id)) n.removed.push(id);
       }, L('Ejercicio eliminado.', 'Exercise deleted.')).then(() => {
         if (isOpen && !d.open) document.getElementById('closeExerciseBtn').click();
       });
     };
   }
 
-  [['addExerciseBtn', L('➕ Agregar ejercicio', '➕ Add exercise'), openAdd],
-   ['deleteExerciseBtn', L('➖ Eliminar ejercicio', '➖ Delete exercise'), openDelete]].forEach(([id, text, fn]) => {
+  [['addExerciseBtn', L('➕ Agregar ejercicio', '➕ Add exercise'), () => openForm()],
+   ['deleteExerciseBtn', L('✏️ Editar / eliminar ejercicio', '✏️ Edit / delete exercise'), openManage]].forEach(([id, text, fn]) => {
     const b = document.getElementById(id);
     b.textContent = text;
     b.addEventListener('click', () => { closeAllDropdowns(); fn(); });

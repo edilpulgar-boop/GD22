@@ -1174,7 +1174,7 @@
     font-size:13.5px;
     line-height:1.55;
     color:var(--text-muted);
-    max-width:78ch;
+    max-width:none;
   }
   .exercise-prompt code{
     font-family:'JetBrains Mono',monospace;
