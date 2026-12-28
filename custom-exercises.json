@@ -1,0 +1,14 @@
+{
+  "updated": 1798468917507,
+  "added": [
+    {
+      "id": "custom-my7dyhl9",
+      "topic": "senales",
+      "difficulty": "dificil",
+      "title": "Signal + class",
+      "prompt": "1. La señal: Crea una señal que avise cuando el jugador recibe un golpe, enviando dos datos: el daño recibido (número) y el tipo de enemigo (texto).\n2. Clase 1 (El Jugador): Debe empezar con 100 de vida. Crea un método que reciba el daño y el enemigo, le reste el daño a su vida e imprima: \"Golpe de [enemigo]. Vida restante: [vida]\" (si la vida baja de 0, déjala en 0 para que no haya vida negativa).\n3. Clase 2 (El Registro / Estadísticas): Debe empezar con 0 golpes recibidos. Crea un método que también reciba los mismos datos de la señal, sume 1 al contador de golpes e imprima: \"Total de golpes recibidos: [total]\".\n4. La conexión directa (El reto): Instancia ambos objetos. Sin crear ninguna función puente afuera, conecta la señal directamente al método del jugador Y también conéctala directamente al método del registro.\n5. La prueba: Emite la señal dos veces: primero un golpe de 35 de un \"Goblin\", y luego un golpe de 80 de un \"Dragón\".",
+      "code": "signal aviso\n\nclass Jugador:\n    var vida = 100\n    func dano_recibido(dano, enemigo):\n        self.vida -= dano\n        if self.vida < 0:\n            self.vida = 0\n        print(\"Golpe de \" + enemigo + \". Vida restante: \" + str(vida))\n\nclass Estadisticas:\n    var golpes = 0\n    func dano_estadistica(dano, enemigo):\n        self.golpes += 1 \n        print(\"Total de golpes recibidos: \" + str(golpes))\n\nvar ju = Jugador.new()\nvar es = Estadisticas.new()\n\naviso.connect(ju.dano_recibido)\naviso.connect(es.dano_estadistica)\n\naviso.emit(35, \"Goblin\")\naviso.emit(80, \"Dragon\")"
+    }
+  ],
+  "removed": []
+}
