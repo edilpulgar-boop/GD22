@@ -1008,12 +1008,14 @@ class Interpreter {
         let extendsName = null;
         const fields = [];
         const methods = {};
+        const signals = [];
         for (const st of s.body) {
           if (st.type === 'extends') extendsName = st.name;
           else if (st.type === 'var') fields.push(st);
+          else if (st.type === 'signal') signals.push(st.name);
           else if (st.type === 'func') methods[st.name] = st;
         }
-        this.classes[s.name] = { name: s.name, extendsName, fields, methods };
+        this.classes[s.name] = { name: s.name, extendsName, fields, methods, signals };
         scope[s.name] = { __gdclass: s.name };
         return;
       }
@@ -1298,6 +1300,8 @@ class Interpreter {
     }
     const instance = { __gdclass_instance: name };
     for (const def of chain) {
+      // cada objeto tiene sus propias señales
+      for (const n of def.signals || []) instance[n] = { __gdsignal: n, listeners: [] };
       for (const f of def.fields) instance[f.name] = this.declare(instance, f, this.eval(f.expr, instance));
     }
     const found = this.findMethod(name, '_init');
