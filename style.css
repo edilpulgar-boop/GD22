@@ -177,6 +177,12 @@
   #shortcutsDropdown .btn{text-shadow:0 0 3px #000, 0 0 6px #000; border-color:rgba(150,165,200,.45);}
   #shortcutsMenuWrap #shortcutsToggleBtn{background:color-mix(in srgb, var(--panel-2) var(--kbd-alpha, 45%), transparent);}
   #shortcutsToggleBtn{box-shadow:none; border-color:rgba(150,165,200,.45);}
+  /* barra de script.gd: se arrastra para repartir el alto entre enunciado y código */
+  .pane-editor .pane-head, .pane-editor .pane-head .file-tabs, .pane-editor .pane-head .file-tabs *{touch-action:pan-x;}
+  .pane-editor .pane-head{position:relative; cursor:ns-resize; -webkit-user-select:none; user-select:none;}
+  .exercise-panel.visible ~ .split .pane-editor .pane-head::before{content:""; position:absolute; top:3px; left:50%; width:44px; height:4px; margin-left:-22px; border-radius:2px; background:var(--text-faint); opacity:.6;}
+  .pane-editor .pane-head.resizing{background:var(--panel);}
+  .exercise-panel.prompt-collapsed, .exercise-panel:not(:has(#exercisePrompt)){height:auto !important;}
   .quick-exercise-btn{
     min-width:52px;
     justify-content:center;

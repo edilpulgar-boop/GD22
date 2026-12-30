@@ -207,6 +207,75 @@ document.getElementById('favoritesList').addEventListener('click', closeAllDropd
   });
 })();
 
+// ---- arrastrar la barra de script.gd: agranda el código o el enunciado (doble toque: vuelve al tamaño automático) ----
+(function resizePrompt() {
+  const panel = document.getElementById('exercisePanel'), head = document.querySelector('.pane-editor .pane-head');
+  if (!panel || !head) return;
+  const KEY = 'gdconsola_prompt_height_v1', MIN_PROMPT = 46, MIN_CODE = 90;
+  let height = 0;   // 0 = automático
+  try { height = Number(localStorage.getItem(KEY)) || 0; } catch (e) { /* sin almacenamiento */ }
+  const save = () => { try { localStorage.setItem(KEY, String(height)); } catch (e) { /* sin almacenamiento */ } };
+
+  function apply() {
+    if (!height || !panel.classList.contains('visible')) { panel.style.height = panel.style.maxHeight = ''; return; }
+    const screenH = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    // siempre quedan visibles la barra y unas líneas de código (también con el teclado abierto)
+    const max = Math.max(MIN_PROMPT, screenH - panel.getBoundingClientRect().top - head.offsetHeight - MIN_CODE);
+    panel.style.height = Math.min(height, max) + 'px';
+    panel.style.maxHeight = 'none';
+  }
+
+  let start = null, dragging = false, justDragged = false, lastTap = 0;
+  head.addEventListener('pointerdown', (e) => {
+    justDragged = false;
+    if (!panel.classList.contains('visible') || e.target.closest('.draw-tools, .pane-close-btn') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    start = { id: e.pointerId, x: e.clientX, y: e.clientY, h: 0 };
+    dragging = false;
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dy = e.clientY - start.y;
+    if (!dragging) {
+      if (Math.abs(dy) < 6 || Math.abs(dy) < Math.abs(e.clientX - start.x)) return;   // toque normal o deslizar las pestañas
+      if (panel.classList.contains('prompt-collapsed')) document.getElementById('promptToggleBtn').click();
+      dragging = true;
+      start.h = panel.getBoundingClientRect().height;
+      start.y = e.clientY;
+      head.classList.add('resizing');
+      try { head.setPointerCapture(e.pointerId); } catch (err) { /* sin captura */ }
+      return;
+    }
+    height = Math.max(MIN_PROMPT, Math.round(start.h + dy));
+    apply();
+  });
+  function end(e) {
+    if (!start || e.pointerId !== start.id) return;
+    if (dragging) {
+      height = Math.round(panel.getBoundingClientRect().height);
+      save();
+      justDragged = true;
+      head.classList.remove('resizing');
+    }
+    start = null; dragging = false;
+  }
+  window.addEventListener('pointerup', end);
+  window.addEventListener('pointercancel', end);
+  head.addEventListener('click', (e) => {
+    if (justDragged) { justDragged = false; e.stopPropagation(); e.preventDefault(); return; }
+    if (e.target.closest('button')) return;
+    const now = Date.now();
+    if (now - lastTap < 350) { height = 0; save(); apply(); }
+    lastTap = now;
+  }, true);
+  // al arrastrar no se cierra el teclado
+  head.addEventListener('mousedown', (e) => { if (!e.target.closest('button, input')) e.preventDefault(); });
+
+  new MutationObserver(apply).observe(panel, { attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('resize', apply);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', apply);
+  apply();
+})();
+
 // ---- symbols modal ----
 const symbolsBtnEl = document.getElementById('symbolsBtn');
 const symbolsOverlayEl = document.getElementById('symbolsOverlay');
